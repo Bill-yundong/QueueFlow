@@ -42,8 +42,43 @@ let QueueEngine: WasmQueueEngine | null = null;
 let engineInstance: InstanceType<WasmQueueEngine> | null = null;
 let initializationPromise: Promise<void> | null = null;
 
+async function tryLoadWasm(): Promise<boolean> {
+  try {
+    if (typeof window === 'undefined') {
+      return false;
+    }
+
+    const wasmPath = '/wasm/queue_flow_wasm.js';
+    
+    try {
+      const response = await fetch(wasmPath, { method: 'HEAD' });
+      if (!response.ok) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+
+    const wasm = await import(
+      /* webpackIgnore: true */
+      wasmPath
+    );
+    await wasm.default();
+    
+    wasmModule = wasm;
+    QueueEngine = wasm.QueueEngine as WasmQueueEngine;
+    engineInstance = new QueueEngine!();
+    
+    console.log('Wasm module initialized successfully');
+    return true;
+  } catch (error) {
+    console.warn('Failed to load Wasm module, using fallback implementation:', error);
+    return false;
+  }
+}
+
 export async function initWasm(): Promise<void> {
-  if (wasmModule) return;
+  if (engineInstance) return;
 
   if (initializationPromise) {
     await initializationPromise;
@@ -51,17 +86,10 @@ export async function initWasm(): Promise<void> {
   }
 
   initializationPromise = (async () => {
-    try {
-      const wasm = await import('/wasm/queue_flow_wasm.js');
-      await wasm.default();
-      
-      wasmModule = wasm;
-      QueueEngine = wasm.QueueEngine as WasmQueueEngine;
-      engineInstance = new QueueEngine!();
-      
-      console.log('Wasm module initialized successfully');
-    } catch (error) {
-      console.warn('Failed to load Wasm module, using fallback implementation:', error);
+    const wasmLoaded = await tryLoadWasm();
+    
+    if (!wasmLoaded) {
+      console.log('Using JavaScript fallback implementation');
       QueueEngine = createFallbackEngine();
       engineInstance = new (QueueEngine as any)();
     }
