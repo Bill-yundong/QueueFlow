@@ -1,0 +1,11 @@
+node_modules/
+.next/
+dist/
+build/
+.wasm-pack/
+Cargo.lock
+target/
+*.log
+.env
+.env.local
+.DS_Store
